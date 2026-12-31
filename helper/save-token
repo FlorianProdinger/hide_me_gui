@@ -1,0 +1,27 @@
+#!/usr/bin/python3 -I
+"""Root helper (run through pkexec): store a hide.me access token read from stdin."""
+
+import base64
+import os
+import sys
+import tempfile
+
+DIRECTORY = "/opt/hide.me"
+
+
+def main():
+    token = sys.stdin.read(8192).strip()
+    try:
+        if not base64.b64decode(token, validate=True):
+            raise ValueError
+    except ValueError:
+        sys.exit("Refusing to save: this is not an access token.")
+    # mkstemp creates the file with mode 0600.
+    handle, temporary = tempfile.mkstemp(dir=DIRECTORY, prefix=".accessToken-")
+    with os.fdopen(handle, "w") as file:
+        file.write(token)
+    os.replace(temporary, os.path.join(DIRECTORY, "accessToken.txt"))
+
+
+if __name__ == "__main__":
+    main()

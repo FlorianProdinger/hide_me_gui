@@ -1,0 +1,36 @@
+[Unit]
+Description=hide.me control service for hide.me GUI
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=notify
+ExecStart=/opt/hide.me/hide.me --caddr /run/hide.me/hide.me.sock service
+WorkingDirectory=/opt/hide.me
+User=root
+# The socket is created as root:hideme with mode 0660.
+Group=hideme
+UMask=0117
+RuntimeDirectory=hide.me
+RuntimeDirectoryMode=0750
+Restart=on-failure
+RestartSec=5s
+TimeoutStopSec=30
+ReadWritePaths=/opt/hide.me /etc -/run/systemd/resolve
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+PrivateTmp=true
+PrivateDevices=no
+SystemCallArchitectures=native
+SystemCallFilter=~@module
+SystemCallFilter=~@mount
+MemoryDenyWriteExecute=true
+NoNewPrivileges=true
+MemoryMax=64M
+LimitNOFILE=64
+
+[Install]
+WantedBy=multi-user.target

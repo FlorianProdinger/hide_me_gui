@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=hide.me GUI
+Comment=Unofficial front end for the hide.me VPN client
+Exec=/usr/local/bin/hideme-gui
+Icon=network-vpn
+Categories=Network;
+Keywords=vpn;wireguard;hide.me;
+Terminal=false

@@ -1,0 +1,8 @@
+#!/bin/sh
+# Start in the install directory: python -m looks in the current directory first.
+cd /usr/local/share/hideme-gui || exit 1
+# Use the 'hideme' group right away if the session started before it was added.
+if ! id -nG | grep -qw hideme && id -nG "$(id -un)" | grep -qw hideme; then
+    exec sg hideme -c "PYTHONPATH=/usr/local/share/hideme-gui exec python3 -m hideme_gui"
+fi
+PYTHONPATH=/usr/local/share/hideme-gui exec python3 -m hideme_gui "$@"

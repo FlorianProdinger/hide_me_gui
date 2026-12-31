@@ -82,6 +82,25 @@ install -D -m 755 "$SOURCE/data/hideme-gui" /usr/local/bin/hideme-gui
 install -D -m 644 "$SOURCE/data/io.github.hideme_gui.desktop" \
     /usr/local/share/applications/io.github.hideme_gui.desktop
 
+# Use the user's own picture, if there is one, as the application icon.
+ICON=/usr/local/share/icons/hicolor/256x256/apps/io.github.hideme_gui.png
+rm -f "$ICON"
+if [ -n "$USER_NAME" ] && [ "$USER_NAME" != root ]; then
+    PICTURE=$(getent passwd "$USER_NAME" | cut -d: -f6)/.local/share/hideme-gui/pictures/active.png
+    SCALED=$(mktemp)
+    # Read as the user, so that a symlink cannot expose root-only files.
+    if runuser -u "$USER_NAME" -- python3 -c 'import sys, gi
+gi.require_version("GdkPixbuf", "2.0")
+from gi.repository import GdkPixbuf
+image = GdkPixbuf.Pixbuf.new_from_file_at_size(sys.argv[1], 256, 256)
+sys.stdout.buffer.write(image.save_to_bufferv("png", [], [])[1])' "$PICTURE" >"$SCALED" 2>/dev/null; then
+        install -D -m 644 "$SCALED" "$ICON"
+        sed -i 's/^Icon=.*/Icon=io.github.hideme_gui/' \
+            /usr/local/share/applications/io.github.hideme_gui.desktop
+    fi
+    rm -f "$SCALED"
+fi
+
 install -m 644 "$SOURCE/data/hideme-gui.service" /etc/systemd/system/hideme-gui.service
 systemctl daemon-reload
 systemctl enable hideme-gui.service

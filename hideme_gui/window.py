@@ -74,7 +74,10 @@ class MainWindow(Gtk.ApplicationWindow):
 
         # Wider with a picture, so that an IPv6 address fits next to it.
         self.set_default_size(480 if self.pictures else 380, 600 if self.pictures else 560)
-        self.set_icon_name("network-vpn")
+        if self.pictures:
+            self.set_icon(self.pictures[True][1])
+        else:
+            self.set_icon_name("network-vpn")
         self._build()
         self.connect("delete-event", self._on_close)
 

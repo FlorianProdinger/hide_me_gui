@@ -62,6 +62,8 @@ To show pictures in the window and tray, put two square PNG files in
 - `inactive.png`: anything else
 
 Without both files, the standard icons are used.
+To use `active.png` as the application launcher icon too, run `sudo ./install.sh` again
+after adding or changing it.
 
 ## Login and security
 

@@ -1,3 +1,4 @@
+import io
 import json
 import socketserver
 import tempfile
@@ -5,8 +6,9 @@ import threading
 import unittest
 from http.server import BaseHTTPRequestHandler
 from pathlib import Path
+from unittest import mock
 
-from hideme_gui import servers, settings
+from hideme_gui import publicip, servers, settings
 from hideme_gui.api import Api, ApiError, Busy, ServiceUnavailable
 from hideme_gui.controller import Controller, NeedLogin
 
@@ -155,6 +157,27 @@ class ServiceTest(unittest.TestCase):
     def test_missing_service(self):
         with self.assertRaisesRegex(ServiceUnavailable, "not running"):
             Api("/nonexistent/sock").state()
+
+
+class PublicIpTest(unittest.TestCase):
+    def lookup(self, replies):
+        def urlopen(url, timeout):
+            reply = replies[url]
+            if isinstance(reply, Exception):
+                raise reply
+            return io.BytesIO(reply)
+
+        with mock.patch("urllib.request.urlopen", urlopen):
+            return publicip.lookup(attempts=2, delay=0)
+
+    def test_ipv4_only(self):
+        replies = {"https://api.ipify.org": b"203.0.113.5", "https://api6.ipify.org": OSError()}
+        self.assertEqual(self.lookup(replies), [("IPv4", "203.0.113.5")])
+
+    def test_captive_portal_page_is_not_shown(self):
+        page = b"<html>Please log in</html>"
+        replies = {"https://api.ipify.org": page, "https://api6.ipify.org": page}
+        self.assertEqual(self.lookup(replies), [])
 
 
 class FilesTest(unittest.TestCase):

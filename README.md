@@ -11,6 +11,8 @@ You need your own hide.me account.
 - Pick a country or city, with search
 - Switch servers while connected
 - Kill switch
+- Shows your public IPv4 and IPv6 address. To do this the app asks [ipify.org](https://www.ipify.org)
+  when the connection or network changes, so ipify sees that address.
 - Tray icon to connect and disconnect
 - Log in once; your password is not saved
 
@@ -50,6 +52,16 @@ To update, pull the new version and run `sudo ./install.sh` again. This disconne
   Press **Retry** or **Restore internet**.
 - The kill switch setting can only be changed while disconnected.
   While it is on, devices on your local network (printers, NAS) may be unreachable.
+
+## Your own status pictures
+
+To show pictures in the window and tray, put two square PNG files in
+`~/.local/share/hideme-gui/pictures/` and restart the app:
+
+- `active.png`: the VPN is connected
+- `inactive.png`: anything else
+
+Without both files, the standard icons are used.
 
 ## Login and security
 

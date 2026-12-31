@@ -1,3 +1,5 @@
 __pycache__/
 *.pyc
 accessToken.txt
+# Personal pictures, not for publishing
+/fade_pig_*.png

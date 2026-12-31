@@ -1,19 +1,36 @@
 """Main window and application logic."""
 
+import os
 import threading
 
 import gi
 
 gi.require_version("Gtk", "3.0")
-from gi.repository import Gio, GLib, Gtk, Pango  # noqa: E402
+gi.require_version("GdkPixbuf", "2.0")
+from gi.repository import GdkPixbuf, Gio, GLib, Gtk, Pango  # noqa: E402
 
-from . import APP_ID, APP_NAME, servers, settings  # noqa: E402
+from . import APP_ID, APP_NAME, publicip, servers, settings  # noqa: E402
 from .api import SUPPORTED_VERSION, Api, ApiError, Busy  # noqa: E402
 from .controller import Controller, NeedLogin  # noqa: E402
 from .login import ask_credentials  # noqa: E402
 from .tray import AppIndicator, Tray  # noqa: E402
 
 POLL_SECONDS = 2
+PICTURE_SIZE = 140
+
+
+def load_pictures():
+    """Return {vpn_active: (path, pixbuf)} for the user's own pictures, if both exist."""
+    folder = os.path.join(GLib.get_user_data_dir(), "hideme-gui", "pictures")
+    pictures = {}
+    try:
+        for active, name in ((True, "active.png"), (False, "inactive.png")):
+            path = os.path.join(folder, name)
+            pixbuf = GdkPixbuf.Pixbuf.new_from_file_at_size(path, PICTURE_SIZE, PICTURE_SIZE)
+            pictures[active] = path, pixbuf
+    except GLib.Error:
+        return {}
+    return pictures
 
 
 def format_bytes(count):
@@ -51,19 +68,25 @@ class MainWindow(Gtk.ApplicationWindow):
         self.version = None
         self.polling = False
         self.tray = None
+        self.ip_key = None
+        self.ip_request = None
+        self.pictures = load_pictures()
 
-        self.set_default_size(380, 560)
+        self.set_default_size(380, 700 if self.pictures else 560)
         self.set_icon_name("network-vpn")
         self._build()
         self.connect("delete-event", self._on_close)
 
         if AppIndicator:
-            self.tray = Tray(self.present, self._on_tray_toggle, app.quit)
+            icons = {active: path for active, (path, _pixbuf) in self.pictures.items()}
+            self.tray = Tray(self.present, self._on_tray_toggle, app.quit, icons)
 
         self._set_servers(servers.load_cached())
         self._refresh_servers()
         self._poll()
         GLib.timeout_add_seconds(POLL_SECONDS, self._poll)
+        self.network = Gio.NetworkMonitor.get_default()
+        self.network.connect("network-changed", self._on_network_changed)
 
     # Layout
 
@@ -93,13 +116,20 @@ class MainWindow(Gtk.ApplicationWindow):
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, margin=12)
         self.add(box)
 
+        self.picture = Gtk.Image(no_show_all=not self.pictures)
+        box.pack_start(self.picture, False, False, 0)
+
         self.title_label = Gtk.Label(xalign=0, wrap=True)
         self.detail_label = Gtk.Label(xalign=0, wrap=True, max_width_chars=40)
         self.error_label = Gtk.Label(xalign=0, wrap=True, max_width_chars=40, selectable=True)
         self.error_label.get_style_context().add_class("error")
-        for label in (self.title_label, self.detail_label, self.error_label):
+        self.ip_label = Gtk.Label(xalign=0, wrap=True, max_width_chars=40, selectable=True)
+        # Selectable labels would otherwise grab the focus and select their text.
+        self.ip_label.set_can_focus(False)
+        for label in (self.title_label, self.detail_label, self.ip_label, self.error_label):
             label.set_line_wrap_mode(Pango.WrapMode.WORD_CHAR)
             box.pack_start(label, False, False, 0)
+        self.ip_label.set_no_show_all(True)
         self.error_label.set_no_show_all(True)
 
         buttons = Gtk.Box(spacing=8, homogeneous=True)
@@ -282,11 +312,16 @@ class MainWindow(Gtk.ApplicationWindow):
         title, detail = self._describe()
         self.title_label.set_markup(f"<span size='x-large' weight='bold'>{GLib.markup_escape_text(title)}</span>")
         self.detail_label.set_text(detail)
+        self._update_ip()
 
         usable = self._usable()
         code = self.state["code"] if self.state else "clean"
         last = self.settings["last_server"]
         selected = self._selected_host()
+        active = code == "connected" and not self.busy and not self.unavailable
+
+        if self.pictures:
+            self.picture.set_from_pixbuf(self.pictures[active][1])
 
         self.connect_button.set_label("Switch" if code != "clean" else "Connect")
         self.connect_button.set_sensitive(usable and selected is not None)
@@ -304,7 +339,42 @@ class MainWindow(Gtk.ApplicationWindow):
                 label, enabled = f"Connect to {self.names.get(last, last)}", usable
             else:
                 label, enabled = "Connect", False
-            self.tray.update(code == "connected", label, enabled, title)
+            self.tray.update(active, label, enabled, title)
+
+    # Public IP
+
+    def _ip_situation(self):
+        """What the public IP depends on, or None while there is none to show."""
+        if self.busy or self.unavailable or self.state is None:
+            return None
+        code = self.state["code"]
+        if code in ("clean", "connected") or (code == "routed" and not self.settings["kill_switch"]):
+            return code, self.state.get("host")
+        return None
+
+    def _update_ip(self):
+        key = self._ip_situation()
+        if key == self.ip_key:
+            return
+        self.ip_key = key
+        self.ip_request = None
+        self.ip_label.set_visible(key is not None)
+        if key is None:
+            return
+        request = self.ip_request = object()
+        self.ip_label.set_text("IP: looking up…")
+
+        def done(addresses, _error):
+            # The connection may have changed while looking up.
+            if request is self.ip_request:
+                lines = [f"{family}: {address}" for family, address in addresses or []]
+                self.ip_label.set_text("\n".join(lines) or "IP: unknown")
+
+        in_background(publicip.lookup, done)
+
+    def _on_network_changed(self, *_args):
+        self.ip_key = None
+        self._update_ip()
 
     def _show_error(self, message):
         self.error_label.set_text(message)

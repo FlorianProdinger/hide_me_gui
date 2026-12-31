@@ -72,7 +72,8 @@ class MainWindow(Gtk.ApplicationWindow):
         self.ip_request = None
         self.pictures = load_pictures()
 
-        self.set_default_size(380, 700 if self.pictures else 560)
+        # Wider with a picture, so that an IPv6 address fits next to it.
+        self.set_default_size(480 if self.pictures else 380, 600 if self.pictures else 560)
         self.set_icon_name("network-vpn")
         self._build()
         self.connect("delete-event", self._on_close)
@@ -116,8 +117,12 @@ class MainWindow(Gtk.ApplicationWindow):
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, margin=12)
         self.add(box)
 
-        self.picture = Gtk.Image(no_show_all=not self.pictures)
-        box.pack_start(self.picture, False, False, 0)
+        header_row = Gtk.Box(spacing=12)
+        box.pack_start(header_row, False, False, 0)
+        self.picture = Gtk.Image(no_show_all=not self.pictures, valign=Gtk.Align.CENTER)
+        header_row.pack_start(self.picture, False, False, 0)
+        info = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, valign=Gtk.Align.CENTER)
+        header_row.pack_start(info, True, True, 0)
 
         self.title_label = Gtk.Label(xalign=0, wrap=True)
         self.detail_label = Gtk.Label(xalign=0, wrap=True, max_width_chars=40)
@@ -128,7 +133,7 @@ class MainWindow(Gtk.ApplicationWindow):
         self.ip_label.set_can_focus(False)
         for label in (self.title_label, self.detail_label, self.ip_label, self.error_label):
             label.set_line_wrap_mode(Pango.WrapMode.WORD_CHAR)
-            box.pack_start(label, False, False, 0)
+            info.pack_start(label, False, False, 0)
         self.ip_label.set_no_show_all(True)
         self.error_label.set_no_show_all(True)
 
